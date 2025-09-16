@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Career Chatbot</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Markdown renderer -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Inter, "Helvetica Neue", Arial; }
+    .chat-message.user { background:#2563eb; color:#fff; align-self:flex-end; border-bottom-right-radius:0; }
+    .chat-message.ai   { background:#e5e7eb; color:#1f2937; align-self:flex-start; border-bottom-left-radius:0; }
+    .loading-dots span { animation: bounce 1.2s infinite ease-in-out; display:inline-block; }
+    .loading-dots span:nth-child(2){ animation-delay:.2s; }
+    .loading-dots span:nth-child(3){ animation-delay:.4s; }
+    @keyframes bounce { 0%,80%,100%{transform:scale(0)} 40%{transform:scale(1)} }
+  </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+  <div class="bg-white rounded-xl shadow-2xl p-6 flex flex-col w-full max-w-2xl h-[80vh]">
+    <div class="flex items-center justify-between pb-4 border-b border-gray-200">
+      <h1 class="text-2xl font-bold text-gray-800">AI Career Chatbot</h1>
+      <button class="text-gray-400 hover:text-gray-600" onclick="clearChat()" title="Clear chat">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+        </svg>
+      </button>
+    </div>
+
+    <div id="chat-messages" class="flex-1 overflow-y-auto space-y-4 py-4"></div>
+
+    <div class="pt-4 border-t border-gray-200">
+      <form id="chat-form" class="flex space-x-2">
+        <input id="user-input" type="text" placeholder="Type a message…  (/roadmap <role>, /cc <email>, /plan <days>)"
+               class="flex-1 p-3 rounded-full border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500" required />
+        <button id="send-button" type="submit"
+                class="bg-blue-600 text-white rounded-full p-3 shadow-lg hover:bg-blue-700 disabled:opacity-50">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M12 5l7 7-7 7"/>
+          </svg>
+        </button>
+      </form>
+    </div>
+  </div>
+  <script>
+    // ======= API endpoints =======
+    // ======= API endpoints =======
+    const CHAT_URL     = "http://localhost:8000/chat-crewai";
+    const ROADMAP_URL  = "http://localhost:8000/career-roadmap";
+    const EMAIL_CC_URL = "http://localhost:8000/email-cc";
+
+    // ======= Demo data (edit to your real data) =======
+    const EMPLOYEE_PROFILE = `{
+      "name": "Alex Johnson",
+      "email": "alex.johnson@company.com",
+      "department": "Engineering",
+      "role": "Junior Software Developer",
+      "education": "B.S. in Computer Science",
+      "skills": ["Python", "Data Structures", "Web Development"]
+    }`;
+
+    const EMPLOYEE_LIST = JSON.stringify([
+      { "name": "John Doe",  "email": "john.doe@company.com",  "department": "Sales",      "role": "Sales Representative",  "skills": ["CRM","Negotiation","Lead Generation"] },
+      { "name": "Jane Smith","email": "jane.smith@company.com", "department": "Marketing",  "role": "Marketing Manager",     "skills": ["Digital Marketing","SEO","Content Strategy"] },
+      { "name": "Sam Wilson","email": "sam.wilson@company.com", "department": "Engineering","role": "Software Engineer",     "skills": ["Python","JavaScript","Cloud Computing"] },
+      { "name": "Emily Chen","email": "emily.chen@company.com","department": "Sales",      "role": "Sales Manager",         "skills": ["Team Leadership","Sales Strategy","Public Speaking"] }
+    ]);
+
+    // ======= UI elements =======
+    const chatMessages = document.getElementById('chat-messages');
+    const chatForm     = document.getElementById('chat-form');
+    const userInput    = document.getElementById('user-input');
+    const sendButton   = document.getElementById('send-button');
+
+    // Welcome
+    addMessage("Hi there! I’m your career assistant. Ask me anything, or try:\n\n- `/roadmap Senior Software Engineer`\n- `/cc Draft an email about the Q4 launch…`\n- `/plan 90`", 'ai');
+
+    // ======= Helpers =======
+    function addMessage(text, sender) {
+      const el = document.createElement('div');
+      el.classList.add('chat-message','rounded-xl','p-3','max-w-sm','shadow-md',sender);
+
+      if (sender === 'ai') {
+        el.innerHTML = marked.parse(text || '');
+        el.querySelectorAll('ol').forEach(ol => ol.classList.add('list-decimal','ml-5','space-y-1'));
+        el.querySelectorAll('ul').forEach(ul => ul.classList.add('list-disc','ml-5','space-y-1'));
+        el.querySelectorAll('h1,h2,h3').forEach(h => h.classList.add('font-semibold','mt-1','mb-1'));
+      } else {
+        el.textContent = text;
+      }
+
+      chatMessages.appendChild(el);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function addLoadingIndicator() {
+      const loadingElement = document.createElement('div');
+      loadingElement.id = 'loading-indicator';
+      loadingElement.classList.add('chat-message','ai','rounded-xl','p-3','max-w-sm','shadow-md');
+      loadingElement.innerHTML = `<div class="loading-dots"><span>●</span><span>●</span><span>●</span></div>`;
+      chatMessages.appendChild(loadingElement);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function removeLoadingIndicator() {
+      const el = document.getElementById('loading-indicator');
+      if (el) el.remove();
+    }
+
+    function clearChat() {
+      chatMessages.innerHTML = '';
+      addMessage("Hi there! I’m your career assistant. Ask me anything, or try:\n\n- `/roadmap Senior Software Engineer`\n- `/cc Draft an email about the Q4 launch…`\n- `/plan 90`", 'ai');
+    }
+
+    // Simple slash-command router
+    async function sendToBackend(raw) {
+      const txt = raw.trim();
+
+      // /roadmap <role>
+      if (txt.toLowerCase().startsWith('/roadmap ')) {
+        const futureRole = txt.slice(9).trim();
+        if (!futureRole) return { response: "Please provide a role, e.g., `/roadmap Data Analyst`" };
+
+        return callJson(ROADMAP_URL, {
+          future_job: futureRole,
+          employee_profile: EMPLOYEE_PROFILE
+        });
+      }
+
+      // /cc <email content>
+      if (txt.toLowerCase().startsWith('/cc ')) {
+        const emailContent = txt.slice(4).trim();
+        if (!emailContent) return { response: "Please paste the email content after `/cc`." };
+
+        return callJson(EMAIL_CC_URL, {
+          email_content: emailContent,
+          employee_list_str: EMPLOYEE_LIST
+        });
+      }
+
+      // /plan <days>  (optional – if you add a /progress-steps endpoint)
+      // if (txt.toLowerCase().startsWith('/plan ')) { ... }
+
+      // default: CrewAI-routed chat
+      return callJson(CHAT_URL, { user_query: txt });
+    }
+
+    async function callJson(url, bodyObj) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type':'application/json' },
+        body: JSON.stringify(bodyObj)
+      });
+      if (!res.ok) throw new Error(`API returned ${res.status}`);
+      return res.json();
+    }
+
+    // ======= Events =======
+    chatForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const userQuery = userInput.value.trim();
+      if (!userQuery) return;
+
+      addMessage(userQuery, 'user');
+      userInput.value = '';
+      sendButton.disabled = true;
+      addLoadingIndicator();
+
+      try {
+        const data = await sendToBackend(userQuery);
+        removeLoadingIndicator();
+
+        if (data.error || data.traceback) {
+          addMessage(`⚠️ ${data.error || 'Unknown error'}\n\n${data.traceback || ''}`, 'ai');
+        } else {
+          addMessage(data.response || 'Done.', 'ai');
+        }
+      } catch (err) {
+        console.error(err);
+        removeLoadingIndicator();
+        addMessage("I'm sorry, I couldn't connect to the AI. Please try again later.", 'ai');
+      } finally {
+        sendButton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
